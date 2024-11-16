@@ -137,6 +137,7 @@ class outputStream;
   LOG_TAG(monitormismatch) \
   LOG_TAG(native) \
   LOG_TAG(nestmates) \
+  LOG_TAG(newcode) \
   LOG_TAG(nmethod) \
   LOG_TAG(nmt) \
   LOG_TAG(normalize) \
