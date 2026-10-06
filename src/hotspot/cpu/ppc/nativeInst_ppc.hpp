@@ -486,8 +486,13 @@ class NativeMovRegMem: public NativeInstruction {
   }
 
   void verify() const {
-    guarantee(Assembler::is_lis(long_at(0)), "load_const32 1st instr");
-    guarantee(Assembler::is_ori(long_at(4)), "load_const32 2nd instr");
+    if (Assembler::is_pli_prefix(long_at(0))) {
+      // load_const32 with pli_ok: single prefixed pli (prefix + addi suffix).
+      guarantee(Assembler::is_addi(long_at(4)), "load_const32 pli suffix");
+    } else {
+      guarantee(Assembler::is_lis(long_at(0)), "load_const32 1st instr");
+      guarantee(Assembler::is_ori(long_at(4)), "load_const32 2nd instr");
+    }
   }
 
  private:

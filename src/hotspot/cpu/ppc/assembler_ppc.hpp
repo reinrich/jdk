@@ -1550,6 +1550,10 @@ class Assembler : public AbstractAssembler {
   static bool is_lis(int x) {
      return is_addis(x) && inv_ra_field(x)==0;
   }
+  // Prefix word of a prefixed add immediate (paddi/pli), introduced with Power10.
+  static bool is_pli_prefix(int x) {
+     return PADDI_PREFIX_OPCODE == (x & PADDI_PREFIX_OPCODE_MASK);
+  }
   static bool is_mtctr(int x) {
      return MTCTR_OPCODE == (x & MTCTR_OPCODE_MASK);
   }
@@ -2667,7 +2671,7 @@ class Assembler : public AbstractAssembler {
   inline void load_const(Register d, void* a,           Register tmp = noreg);
   inline void load_const(Register d, Label& L,          Register tmp = noreg);
   inline void load_const(Register d, AddressLiteral& a, Register tmp = noreg);
-  inline void load_const32(Register d, int i); // load signed int (patchable)
+  inline void load_const32(Register d, int i, bool pli_ok = false); // load signed int (patchable)
 
   // Load a 64 bit constant, optimized, not identifiable.
   // Tmp can be used to increase ILP. Set return_simm16_rest = true to get a

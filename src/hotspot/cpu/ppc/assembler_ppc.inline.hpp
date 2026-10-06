@@ -1362,9 +1362,13 @@ inline void Assembler::load_const(Register d, AddressLiteral& a, Register tmp) {
   load_const(d, (long)a.value(), tmp);
 }
 
-inline void Assembler::load_const32(Register d, int i) {
-  lis(d, i >> 16);
-  ori(d, d, i & 0xFFFF);
+inline void Assembler::load_const32(Register d, int i, bool pli_ok) {
+  if (pli_ok) {
+    pli(d, i);
+  } else {
+    lis(d, i >> 16);
+    ori(d, d, i & 0xFFFF);
+  }
 }
 
 #endif // CPU_PPC_ASSEMBLER_PPC_INLINE_HPP

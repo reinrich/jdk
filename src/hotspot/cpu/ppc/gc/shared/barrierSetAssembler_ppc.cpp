@@ -197,7 +197,8 @@ void BarrierSetAssembler::nmethod_entry_barrier(MacroAssembler* masm, Register t
 
   // This is a compound instruction. Patching support is provided by NativeMovRegMem.
   // Actual patching is done in (platform-specific part of) BarrierSetNMethod.
-  __ load_const32(tmp, 0 /* Value is patched */); // 2 instructions
+  // 8 bytes: lis+ori, or a single prefixed pli on Power10 and above.
+  __ load_const32(tmp, 0 /* Value is patched */, PowerArchitecturePPC64 >= 10 /* pli_ok */);
 
   // Low order half of 64 bit value is currently used.
   __ ld(R0, in_bytes(bs_nm->thread_disarmed_guard_value_offset()), R16_thread);
