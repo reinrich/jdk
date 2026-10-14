@@ -293,6 +293,14 @@ void NativeMovConstReg::set_narrow_oop(narrowOop data, CodeBlob *code /* = nullp
   if (MacroAssembler::get_narrow_oop(inst2_addr, cb->content_begin()) == data) {
     return;
   }
+  // Power10 single prefixed pli (see loadConN_Power10): one 8-byte instruction
+  // starting at inst2_addr (the prefix word). The generic path below assumes a
+  // two-instruction lis/ori layout (inst1_addr < inst2_addr), so handle pli here.
+  if (MacroAssembler::is_pli_prefix(*(int *)inst2_addr)) {
+    MacroAssembler::patch_set_narrow_oop(inst2_addr, cb->content_begin(), data);
+    ICache::ppc64_flush_icache_bytes(inst2_addr, 2 * BytesPerInstWord);
+    return;
+  }
   const address inst1_addr =
     MacroAssembler::patch_set_narrow_oop(inst2_addr, cb->content_begin(), data);
   assert(inst1_addr != nullptr && inst1_addr < inst2_addr, "first instruction must be found");

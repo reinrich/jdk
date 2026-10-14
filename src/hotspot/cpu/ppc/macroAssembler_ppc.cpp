@@ -220,6 +220,16 @@ void MacroAssembler::initialize_compressed_oops_fit_in_31_bits() {
 address MacroAssembler::patch_set_narrow_oop(address a, address lower_bound, narrowOop data) {
   assert(UseCompressedOops, "Should only patch compressed oops");
 
+  // Power10 single prefixed pli (see loadConN_Power10): the prefix word at 'a'
+  // holds the high 16 bits, the addi suffix at a+4 the low 16 bits. The high two
+  // bits of the 18-bit prefix field stay 0, so the 32-bit value is zero-extended.
+  if (is_pli_prefix(*(int *)a)) {
+    uint32_t data_value = CompressedOops::narrow_oop_value(data);
+    set_imm((int *)a,                      (short)((data_value >> 16) & 0xffff)); // prefix: high half
+    set_imm((int *)(a + BytesPerInstWord), (short)( data_value        & 0xffff)); // suffix: low half
+    return a;
+  }
+
   const address inst2_addr = a;
   assert(is_set_narrow_oop(inst2_addr, lower_bound), "must be lis/ori narrow oop constant");
   const address inst1_addr = inst2_addr - BytesPerInstWord;
@@ -236,6 +246,14 @@ address MacroAssembler::patch_set_narrow_oop(address a, address lower_bound, nar
 // Get compressed oop constant.
 narrowOop MacroAssembler::get_narrow_oop(address a, address lower_bound) {
   assert(UseCompressedOops, "Should only patch compressed oops");
+
+  // Power10 single prefixed pli: high 16 bits in the prefix word at 'a', low 16
+  // bits in the addi suffix at a+4.
+  if (is_pli_prefix(*(int *)a)) {
+    uint xh = ((uint)(get_imm(a, 0) & 0xffff)) << 16;
+    uint xl = ((uint)(get_imm(a, 1) & 0xffff));
+    return CompressedOops::narrow_oop_cast(xl | xh);
+  }
 
   const address inst2_addr = a;
   assert(is_set_narrow_oop(inst2_addr, lower_bound), "must be lis/ori narrow oop constant");

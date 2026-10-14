@@ -1232,6 +1232,10 @@ int loadConI32Node::compute_padding(int current_offset) const {
   return compute_prefix_padding(current_offset);
 }
 
+int loadConN_Power10Node::compute_padding(int current_offset) const {
+  return compute_prefix_padding(current_offset);
+}
+
 int loadConL34Node::compute_padding(int current_offset) const {
   return compute_prefix_padding(current_offset);
 }
@@ -3640,6 +3644,15 @@ operand immN_31bit() %{
   interface(CONST_INTER);
 %}
 
+operand immN_P10() %{
+  predicate(PowerArchitecturePPC64 >= 10);
+  match(ConN);
+
+  op_cost(0);
+  format %{ %}
+  interface(CONST_INTER);
+%}
+
 // nullptr Pointer Immediate
 operand immN_0() %{
   predicate(n->get_narrowcon() == 0);
@@ -5510,6 +5523,27 @@ instruct loadConN(iRegNdst dst, immN src) %{
     __ clrldi($dst$$Register, $dst$$Register, 0x20);
   %}
   ins_pipe(pipe_class_default);
+%}
+
+// Power 10 version, using a single prefixed load immediate (pli) to load the
+// compressed oop. pli zero-extends the 32-bit value (bit 33 of the 34-bit
+// immediate is 0), so no clrldi is required. The relocation points at the
+// prefix word; patching support is in MacroAssembler::{get,patch_set}_narrow_oop
+// and NativeMovConstReg::set_narrow_oop.
+instruct loadConN_Power10(iRegNdst dst, immN_P10 src) %{
+  match(Set dst src);
+  ins_cost(DEFAULT_COST+1);
+
+  format %{ "PLI     $dst, $src \t// compressed ptr" %}
+  size(8);
+  ins_encode %{
+    AddressLiteral addrlit = __ constant_oop_address((jobject)$src$$constant);
+    assert( ((intptr_t)(__ pc()) & 0x3c) != 0x3c, "Bad alignment for prefixed instruction at " INTPTR_FORMAT, (intptr_t)(__ pc()));
+    __ relocate(addrlit.rspec(), /*compressed format*/ 1); // points to the pli prefix word
+    __ pli($dst$$Register, 0);                             // Will get patched.
+  %}
+  ins_pipe(pipe_class_default);
+  ins_alignment(2);
 %}
 
 instruct loadConNKlass(iRegNdst dst, immNKlass src) %{

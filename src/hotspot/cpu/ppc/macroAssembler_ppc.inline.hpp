@@ -138,6 +138,12 @@ inline bool MacroAssembler::is_calculate_address_from_global_toc_at(address a, a
 #ifdef _LP64
 // Detect narrow oop constants.
 inline bool MacroAssembler::is_set_narrow_oop(address a, address lower_bound) {
+  // Power10 single prefixed pli (see loadConN_Power10): prefix word followed by
+  // an addi suffix. The relocation points at the prefix word.
+  if (is_pli_prefix(*(int *)a)) {
+    return is_addi(*(int *)(a + BytesPerInstWord));
+  }
+
   const address inst2_addr = a;
   const int inst2 = *(int *)a;
   // The relocation points to the second instruction, the ori.
