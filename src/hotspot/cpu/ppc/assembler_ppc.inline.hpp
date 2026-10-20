@@ -140,6 +140,7 @@ inline void Assembler::paddi(Register d, Register a, long si34, bool r = false) 
 }
 
 inline void Assembler::paddi_r0ok(Register d, Register a, long si34, bool r = false) {
+  assert(is_simm(si34, 34), "value out of range: " INT64_FORMAT, (int64_t)si34);
   emit_int32(PADDI_PREFIX_OPCODE | r_eo(r) | d0_eo(si34));
   emit_int32(PADDI_SUFFIX_OPCODE | rt(d)   | ra(a)   | d1_eo(si34));
 }
