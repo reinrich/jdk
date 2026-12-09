@@ -24,6 +24,7 @@
 #if defined(PPC64) && !defined(ZERO)
 
 #include "asm/macroAssembler.inline.hpp"
+#include "compiler/disassembler.hpp"
 #include "memory/resourceArea.hpp"
 #include "runtime/os.hpp"
 #include "unittest.hpp"
@@ -72,9 +73,21 @@ struct load_const_stub {
   bool          return_simm16_rest; // the return_simm16_rest argument
   bool          use_new;            // old vs. new implementation
   address       entry;              // entry point to call
+  address       load_const_pc;      // start of the emitted load_const sequence
   int           simm16_rest;        // signed remainder returned by load_const_optimized
   int           insns;              // number of instructions emitted
 };
+
+// Disassemble the load_const sequence of a stub into a human-readable string,
+// for use in gtest failure messages.
+static const char* disassemble_stub(const load_const_stub& stub) {
+  stringStream ss;
+  address start = stub.load_const_pc;
+  address end   = start + (ptrdiff_t)stub.insns * BytesPerInstWord;
+  ss.print_cr("disassembly (%s):", stub.use_new ? "new" : "old");
+  Disassembler::decode(start, end, &ss);
+  return ss.as_string(); // copied into the resource area, valid until next ResourceMark
+}
 
 // Emit load_const_optimized (or, when use_new, the new version). The returned
 // stub records everything run_load_const needs to execute it later.
@@ -88,18 +101,10 @@ static load_const_stub gen_load_const(Masm& _masm, long x, Register d,
   stub.return_simm16_rest = return_simm16_rest;
   stub.use_new            = use_new;
 
-  if (Verbose) {
-    tty->print_cr("gen_load_const: x=" UINT64_FORMAT_X_0 " d=%s tmp=%s return_simm16_rest=%s use_new=%s",
-                  x,
-                  (d == R0 ? "R0" : "R3_RET"),
-                  (have_tmp ? "R4_ARG2" : "noreg"),
-                  (return_simm16_rest ? "true" : "false"),
-                  (use_new ? "true" : "false"));
-  }
-
   Register tmp = have_tmp ? R4_ARG2 : noreg;
   stub.entry = _masm.function_entry();
   address load_const_pc = _masm.pc();
+  stub.load_const_pc = load_const_pc;
   if constexpr (has_load_const_optimized_new<Masm>::value) {
     stub.simm16_rest = use_new
         ? _masm.load_const_optimized_new(d, x, tmp, return_simm16_rest)
@@ -111,6 +116,17 @@ static load_const_stub gen_load_const(Masm& _masm, long x, Register d,
   stub.insns = (int)((_masm.pc() - load_const_pc) / BytesPerInstWord);
   _masm.mr_if_needed(R3_RET, d);
   _masm.blr();
+
+  if (Verbose) {
+    tty->print_cr("gen_load_const: x=" UINT64_FORMAT_X_0 " load_const_pc=" PTR_FORMAT " d=%s tmp=%s return_simm16_rest=%s use_new=%s simm16_rest=%d",
+                  x,
+                  p2i(load_const_pc),
+                  (d == R0 ? "R0" : "R3_RET"),
+                  (have_tmp ? "R4_ARG2" : "noreg"),
+                  (return_simm16_rest ? "true" : "false"),
+                  (use_new ? "true" : "false"),
+                  stub.simm16_rest);
+  }
 
   return stub;
 }
@@ -125,9 +141,10 @@ static long run_load_const(const load_const_stub& stub) {
   long result = (long)((uint64_t)result_base + stub.simm16_rest);
 
   if (Verbose) {
-    tty->print_cr("run_load_const: x=" UINT64_FORMAT_X_0 " insns=%d result_base=" UINT64_FORMAT_X_0
+    tty->print_cr("run_load_const: x=" UINT64_FORMAT_X_0 " load_const_pc=" PTR_FORMAT
+                  " insns=%d result_base=" UINT64_FORMAT_X_0
                   " simm16_rest=%d result=" UINT64_FORMAT_X_0,
-                  stub.x, stub.insns, result_base, stub.simm16_rest, result);
+                  stub.x, p2i(stub.load_const_pc), stub.insns, result_base, stub.simm16_rest, result);
   }
 
   return result;
@@ -172,7 +189,8 @@ static void check_constant(long x) {
           << "wrong value for x=" << hex64((uint64_t)x, xb, sizeof(xb))
           << (s.d == R0             ? " (d=R0)"               : " (d=R3_RET)")
           << (s.have_tmp            ? " (with tmp)"           : " (no tmp)")
-          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "");
+          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "")
+          << "\n" << disassemble_stub(s);
     } else {
       // The new stub was generated right after its old counterpart.
       const load_const_stub& old = stubs[i - 1];
@@ -180,14 +198,18 @@ static void check_constant(long x) {
           << "wrong value (new) for x=" << hex64((uint64_t)x, xb, sizeof(xb))
           << (s.d == R0             ? " (d=R0)"               : " (d=R3_RET)")
           << (s.have_tmp            ? " (with tmp)"           : " (no tmp)")
-          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "");
+          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "")
+          << "\n" << disassemble_stub(old)
+          << disassemble_stub(s);
       EXPECT_LE(s.insns, old.insns)
           << "load_const_optimized_new emitted more instructions than old for x="
           << hex64((uint64_t)x, xb, sizeof(xb))
           << " (" << s.insns << " vs " << old.insns << ")"
           << (s.d == R0             ? " (d=R0)"               : " (d=R3_RET)")
           << (s.have_tmp            ? " (with tmp)"           : " (no tmp)")
-          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "");
+          << (s.return_simm16_rest  ? " (return_simm16_rest)" : "")
+          << "\n" << disassemble_stub(old)
+          << disassemble_stub(s);
     }
   }
 
@@ -225,6 +247,27 @@ TEST_VM(AssemblerPPC, load_const_optimized_regression) {
   }
 }
 
+// Double word split at simm34 limit into 30 high bits and 34 low bits.
+// Vary 2 highest and 2 lowest bits in each part.
+// Vary bits in the middle of the 2 parts setting them all to 1 or 0.
+TEST_VM(AssemblerPPC, load_const_optimized_simm34_bounds) {
+  // Bit numbers in little endian order (POWER ISA uses be order).
+  // bits_2_to_31_ones and bits_36_to_61_ones are the middle bits set to 1.
+  const uint64_t bits__2_to_31_ones = ((UCONST64(1) << 30) - 1) <<  2;
+  const uint64_t bits_36_to_61_ones = ((UCONST64(1) << 26) - 1) << 36;
+  for (uint64_t c = 0; c <= 0xff /*8 bits*/; c++) {
+    uint64_t bits__0__1 = ((c >> 0) & 3) <<  0;
+    uint64_t bits_32_33 = ((c >> 2) & 3) << 32;
+    uint64_t bits_34_35 = ((c >> 4) & 3) << 34;
+    uint64_t bits_62_63 = ((c >> 6) & 3) << 62;
+    uint64_t x = bits__0__1 | bits_32_33 | bits_34_35 | bits_62_63;
+    check_constant((long)(x));
+    check_constant((long)(x | bits__2_to_31_ones));
+    check_constant((long)(x | bits_36_to_61_ones));
+    check_constant((long)(x | bits__2_to_31_ones | bits_36_to_61_ones));
+  }
+}
+
 // Single runs of consecutive ones (and complements / wrapping runs).
 TEST_VM(AssemblerPPC, load_const_optimized_consec_ones) {
   for (int len = 1; len <= 64; len++) {
@@ -254,5 +297,33 @@ TEST_VM(AssemblerPPC, load_const_optimized_field16) {
       check_constant((long)(value2 << pos));
     }
   }
+}
+
+// Constant generation:
+//
+// Add every combination of the 4 lowest and 4 highest bits for a 34 bit value.
+// Put every value from above at each position in a 64 bit value.
+// Double the values by setting the bits in the middle to 1.
+//
+TEST_VM(AssemblerPPC, load_const_optimized_field34) {
+  const uint64_t bits_34_to_50_ones = ((UCONST64(1) << 30) - 1) <<  2;  // 30 bit set in the middle of the low 34 bits
+  for (uint64_t c = 1; c <= 0xff; c++) {
+    uint64_t lo = c & 0x0f;
+    uint64_t hi = c & 0xf0;
+    uint64_t value = (hi << 26) | lo;
+    uint64_t value2 = value | 0x0ff0;
+    for (int pos = 0; pos <= 48; pos++) {
+      check_constant((long)(value << pos));
+      check_constant((long)(value2 << pos));
+    }
+  }
+}
+
+//
+// TODO: REMOVE
+//
+
+TEST_VM(AssemblerPPC, test_dev) {
+  check_constant(0x000000007fff8000L);
 }
 #endif // PPC64 && !ZERO
