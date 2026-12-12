@@ -150,6 +150,9 @@ static long run_load_const(const load_const_stub& stub) {
   return result;
 }
 
+size_t old_insts = 0;
+size_t new_insts = 0;
+
 // Verify that load_const_optimized loads x correctly for all combinations of
 // d (R3_RET / R0), tmp (noreg / R4_ARG2) and return_simm16_rest (false / true),
 // and that the new version never emits more instructions than the old one.
@@ -210,6 +213,13 @@ static void check_constant(long x) {
           << (s.return_simm16_rest  ? " (return_simm16_rest)" : "")
           << "\n" << disassemble_stub(old)
           << disassemble_stub(s);
+      if (UseNewCode) {
+        old_insts += old.insns;
+        new_insts += s.insns;
+      }
+      if (UseNewCode3) {
+        tty->print_cr("x=" UINT64_FORMAT_X_0 " old:%d new:%d saved:%d", x, s.insns, old.insns, old.insns - s.insns);
+      }
     }
   }
 
@@ -225,6 +235,9 @@ static void check_constant(long x) {
 //     middle of each halfword where all 12 bits are either set or unset.
 //
 TEST_VM(AssemblerPPC, load_const_optimized_regression) {
+  if (UseNewCode) {
+    old_insts = new_insts = 0;
+  }
   // There are 4 bits in each halfword. Thats 16 bits in total.
   for (unsigned c = 0; c <= 0xffff /*16 bits*/; c++) {
     uint64_t x = 0;
@@ -245,12 +258,18 @@ TEST_VM(AssemblerPPC, load_const_optimized_regression) {
       check_constant((long)(x | hw_3 | hw_2 | hw_1 | hw_0));
     }
   }
+  if (UseNewCode) {
+    tty->print_cr("old:%zu new:%zu saved:%zu", old_insts, new_insts, old_insts - new_insts);
+  }
 }
 
 // Double word split at simm34 limit into 30 high bits and 34 low bits.
 // Vary 2 highest and 2 lowest bits in each part.
 // Vary bits in the middle of the 2 parts setting them all to 1 or 0.
 TEST_VM(AssemblerPPC, load_const_optimized_simm34_bounds) {
+  if (UseNewCode) {
+    old_insts = new_insts = 0;
+  }
   // Bit numbers in little endian order (POWER ISA uses be order).
   // bits_2_to_31_ones and bits_36_to_61_ones are the middle bits set to 1.
   const uint64_t bits__2_to_31_ones = ((UCONST64(1) << 30) - 1) <<  2;
@@ -266,10 +285,16 @@ TEST_VM(AssemblerPPC, load_const_optimized_simm34_bounds) {
     check_constant((long)(x | bits_36_to_61_ones));
     check_constant((long)(x | bits__2_to_31_ones | bits_36_to_61_ones));
   }
+  if (UseNewCode) {
+    tty->print_cr("old:%zu new:%zu saved:%zu", old_insts, new_insts, old_insts - new_insts);
+  }
 }
 
 // Single runs of consecutive ones (and complements / wrapping runs).
 TEST_VM(AssemblerPPC, load_const_optimized_consec_ones) {
+  if (UseNewCode) {
+    old_insts = new_insts = 0;
+  }
   for (int len = 1; len <= 64; len++) {
     uint64_t mask = (len >= 64) ? ~(uint64_t)0 : (((uint64_t)1 << len) - 1);
     for (int pos = 0; pos + len <= 64; pos++) {
@@ -277,6 +302,9 @@ TEST_VM(AssemblerPPC, load_const_optimized_consec_ones) {
       check_constant(x);
       check_constant(~x);
     }
+  }
+  if (UseNewCode) {
+    tty->print_cr("old:%zu new:%zu saved:%zu", old_insts, new_insts, old_insts - new_insts);
   }
 }
 
@@ -287,6 +315,9 @@ TEST_VM(AssemblerPPC, load_const_optimized_consec_ones) {
 // Double the values by setting the bits in the middle of the 16 bit values to 1.
 //
 TEST_VM(AssemblerPPC, load_const_optimized_field16) {
+  if (UseNewCode) {
+    old_insts = new_insts = 0;
+  }
   for (uint64_t c = 1; c <= 0xff; c++) {
     uint64_t lo = c & 0x0f;
     uint64_t hi = c & 0xf0;
@@ -296,6 +327,9 @@ TEST_VM(AssemblerPPC, load_const_optimized_field16) {
       check_constant((long)(value << pos));
       check_constant((long)(value2 << pos));
     }
+  }
+  if (UseNewCode) {
+    tty->print_cr("old:%zu new:%zu saved:%zu", old_insts, new_insts, old_insts - new_insts);
   }
 }
 
