@@ -437,153 +437,6 @@ bool Assembler::load_field16(Register d, long x) {
   return true;
 }
 
-// Load a 64 bit constant, optimized, not identifiable.
-// Tmp can be used to increase ILP. Set return_simm16_rest=true to get a
-// 16 bit immediate offset.
-// Cases handle in this order
-//   - simm16, simm32: 1 or 2 instructions
-//   - (wrapped) field of ones: 2 instructions
-//   - 16-bit field: 2 instructions
-//   - fallback to canocical algorithm: up to 5 instructions
-// NB comments in test/hotspot/gtest/ppc/test_assembler_ppc.cpp when making changes
-int Assembler::load_const_optimized(Register d, long x, Register tmp, bool return_simm16_rest) {
-  assert_different_registers(d, tmp);
-
-  short xa, xb, xc, xd; // Four 16-bit chunks of const.
-  long rem = x;         // Remaining part of const.
-
-  xd = rem & 0xFFFF;    // Lowest 16-bit chunk.
-
-  // Let constant x = rem | xd, where | is concatenation.
-  // xd is sign extended to xd' iff materialized by addi/addis.
-  // xd' = 0xff..ff | xd, if xd is negativ.
-  // The sign extension 0xff..ff in the higher part of xd' can be seen as -1
-  // which is added by the addi/addis. It needs to be neutralized by adding 1 to rem.
-  rem = (rem >> 16) + ((unsigned short)xd >> 15); // Compensation for sign extend.
-
-  if (rem == 0) { // x is simm16 and can be loaded with a single li
-    li(d, xd);
-    return 0;
-  }
-
-  int retval = 0;
-  if (return_simm16_rest) {
-    retval = xd;    // assignment with sign extension
-    x = rem << 16;  // x needs to be sign compensated
-    xd = 0;
-  }
-
-  // Handle easy 1 or 2 instruction cases first
-  if (is_simm(x, 32)) {
-    lis(d, x >> 16);
-    if (xd != 0) {
-      ori(d, d, (unsigned short)xd);
-    }
-    return retval;
-  }
-
-  // Field of consecutive ones || field that is limited to 16 bits.
-  // These can be loaded with 2 instructions.
-  if (load_consec_ones(d, x) || load_field16(d, x)) {
-    return retval;
-  }
-
-  // Canonical algorithm to load x in 16 bit chunks (variant d == R0)
-
-  if (d == R0) { // Can't use addi.
-    // 64-bit value: x = xa xb xc xd
-    xa = (x >> 48) & 0xffff;
-    xb = (x >> 32) & 0xffff;
-    xc = (x >> 16) & 0xffff;
-    bool xa_loaded = (xb & 0x8000) ? (xa != -1) : (xa != 0);
-    if (tmp == noreg || (xc == 0 && xd == 0)) {
-      if (xa_loaded) {
-        lis(d, xa);
-        if (xb) { ori(d, d, (unsigned short)xb); }
-      } else {
-        li(d, xb);
-      }
-      sldi(d, d, 32);
-      if (xc) { oris(d, d, (unsigned short)xc); }
-      if (xd) { ori( d, d, (unsigned short)xd); }
-    } else {
-      // Exploit instruction level parallelism if we have a tmp register.
-      bool xc_loaded = (xd & 0x8000) ? (xc != -1) : (xc != 0);
-      if (xa_loaded) {
-        lis(tmp, xa);
-      }
-      if (xc_loaded) {
-        lis(d, xc);
-      }
-      if (xa_loaded) {
-        if (xb) { ori(tmp, tmp, (unsigned short)xb); }
-      } else {
-        li(tmp, xb);
-      }
-      if (xc_loaded) {
-        if (xd) { ori(d, d, (unsigned short)xd); }
-      } else {
-        li(d, xd);
-      }
-      insrdi(d, tmp, 32, 0);
-    }
-    return retval;
-  }
-
-  // Canonical algorithm to load x in 16 bit chunks (variant d != R0)
-
-  // Sign compensation might flip the sign bit in xc/xd making rem simm32 even if x isn't.
-  // Example: x = 0xffffffff7fff8000 rem = -1 with xd compensation
-  //          x = 0xffff7fff80000000 rem = -1 with xc compensation
-  xc = rem & 0xFFFF; // Next 16-bit chunk.
-  rem = (rem >> 16) + ((unsigned short)xc >> 15); // Compensation for sign extend.
-  if (rem == 0) {
-    assert(xd != 0, "xd == 0 implies is_simm(x, 32) above");
-    lis(d, xc);
-    addi(d, d, xd);  // requires d != R0
-    return retval;
-  }
-
-  if (tmp != noreg  && (int)x != 0) { // opt 3: We have a temp reg.
-    // No carry propagation between xc and higher chunks here (use logical instructions).
-    xa = (x >> 48) & 0xffff;
-    xb = (x >> 32) & 0xffff; // No sign compensation, we use lis+ori or li to allow usage of R0.
-    bool xa_loaded = (xb & 0x8000) ? (xa != -1) : (xa != 0);
-
-    if (xa_loaded) { lis(tmp, xa); }
-    if (xc) { lis(d, xc); }
-    if (xa_loaded) {
-      if (xb) { ori(tmp, tmp, (unsigned short)xb); } // No addi, we support tmp == R0.
-    } else {
-      li(tmp, xb);
-    }
-    if (xc) {
-      if (xd) { addi(d, d, xd); }
-    } else {
-      li(d, xd);
-    }
-    insrdi(d, tmp, 32, 0);
-    return retval;
-  }
-
-  xb = rem & 0xFFFF; // Next 16-bit chunk.
-  rem = (rem >> 16) + ((unsigned short)xb >> 15); // Compensation for sign extend.
-
-  xa = rem & 0xFFFF; // Highest 16-bit chunk.
-
-  // opt 4: avoid adding 0
-  if (xa) { // Highest 16-bit needed?
-    lis(d, xa);
-    if (xb) { addi(d, d, xb); }
-  } else {
-    li(d, xb);
-  }
-  sldi(d, d, 32);
-  if (xc) { addis(d, d, xc); }
-  if (xd) { addi(d, d, xd); }
-  return retval;
-}
-
 namespace {
   struct ReoptimizeLCO {
     Assembler* a;
@@ -605,7 +458,17 @@ namespace {
   };
 } // anonymous namespace
 
-int Assembler::load_const_optimized_new(Register d, long x, Register tmp, bool return_simm16_rest) {
+// Load a 64 bit constant, optimized, not identifiable.
+// Tmp can be used to increase ILP. Set return_simm16_rest=true to get a
+// 16 bit immediate offset.
+// Cases handle in this order
+//   - simm16, simm32: 1 or 2 instructions
+//   - (wrapped) field of ones: 2 instructions
+//   - 16-bit field: 2 instructions
+//   - fallback to canocical algorithm: up to 5 instructions
+//   - Power10 reopt pass where pli is used if it doesn't increase the sequence size
+// NB comments in test/hotspot/gtest/ppc/test_assembler_ppc.cpp when making changes
+int Assembler::load_const_optimized(Register d, long x, Register tmp, bool return_simm16_rest) {
   assert_different_registers(d, tmp);
 
   short xa, xb, xc, xd; // Four 16-bit chunks of const.
