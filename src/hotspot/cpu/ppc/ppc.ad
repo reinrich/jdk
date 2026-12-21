@@ -8768,19 +8768,6 @@ instruct moveL2D_reg_reg(regD dst, iRegLsrc src) %{
   ins_pipe(pipe_class_default);
 %}
 
-instruct moveI2D_reg(regD dst, iRegIsrc src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "MTFPRWA $dst, $src" %}
-  size(4);
-  ins_encode %{
-    __ mtfprwa($dst$$FloatRegister, $src$$Register);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
 //----------Moves between int and float
 instruct moveF2I_reg_reg(iRegIdst dst, regF src, regF tmp) %{
   match(Set dst (MoveF2I src));
@@ -9403,15 +9390,18 @@ instruct convL2FRaw_regF(regF dst, regD src) %{
 
 
 // Integer to Float conversion.
-instruct convI2F_ireg_mtfprd_Ex(regF dst, iRegIorL2I src) %{
+instruct convI2F_ireg_mtfprd(regF dst, iRegIorL2I src) %{
   match(Set dst (ConvI2F src));
-  ins_cost(DEFAULT_COST);
+  ins_cost(DEFAULT_COST * 2);
 
-  expand %{
-    regD tmpD;
-    moveI2D_reg(tmpD, src);
-    convL2FRaw_regF(dst, tmpD);          // Convert to float.
+  format %{ "MTFPRWA $dst, $src\n\t"
+            "FCFIDS  $dst, $dst \t// convI2F" %}
+  size(8);
+  ins_encode %{
+    __ mtfprwa($dst$$FloatRegister, $src$$Register);
+    __ fcfids($dst$$FloatRegister, $dst$$FloatRegister);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 
@@ -9434,15 +9424,18 @@ instruct convL2F_ireg_mtfprd_Ex(regF dst, iRegLsrc src) %{
 
 
 // Integer to Double conversion.
-instruct convI2D_reg_mtfprd_Ex(regD dst, iRegIorL2I src) %{
+instruct convI2D_reg_mtfprd(regD dst, iRegIorL2I src) %{
   match(Set dst (ConvI2D src));
-  ins_cost(DEFAULT_COST);
+  ins_cost(DEFAULT_COST * 2);
 
-  expand %{
-    regD tmpD;
-    moveI2D_reg(tmpD, src);
-    convL2DRaw_regD(dst, tmpD);          // Convert to double.
+  format %{ "MTFPRWA $dst, $src\n\t"
+            "FCFID   $dst, $dst \t// convI2D" %}
+  size(8);
+  ins_encode %{
+    __ mtfprwa($dst$$FloatRegister, $src$$Register);
+    __ fcfid($dst$$FloatRegister, $dst$$FloatRegister);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 
