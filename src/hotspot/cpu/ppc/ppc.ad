@@ -9167,76 +9167,54 @@ instruct convL2I_reg(iRegIdst dst, iRegLsrc src) %{
   ins_pipe(pipe_class_default);
 %}
 
-instruct cmovI_bso_reg_con0(iRegIdst dst, flagsRegSrc crx, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE crx, USE src);
-  predicate(false);
+// Double to Int conversion, NaN is mapped to 0.
+instruct convD2I_reg_mffprd(iRegIdst dst, regD src, regD tmp, flagsReg crx) %{
+  match(Set dst (ConvD2I src));
+  effect(TEMP tmp, TEMP crx);
+  ins_cost(DEFAULT_COST * 5);
 
-  format %{ "CMOVI   $dst, $crx, $src, 0 \t// set to 0 if unordered" %}
-  size(12);
+  format %{ "FCMPU   $crx, $src, $src\n\t"
+            "FCTIWZ  $tmp, $src\n\t"
+            "LI      $dst, 0\n\t"
+            "BSO     $crx, done\n\t"
+            "MFFPRD  $dst, $tmp\n"
+            "done:\t// convD2I, NaN is mapped to 0" %}
+  size(20);
   ins_encode %{
     Label done;
+    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
+    __ fctiwz($tmp$$FloatRegister, $src$$FloatRegister);
     __ li($dst$$Register, 0);
     __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $src$$FloatRegister);
+    __ mffprd($dst$$Register, $tmp$$FloatRegister);
     __ bind(done);
   %}
   ins_pipe(pipe_class_default);
 %}
 
-instruct convD2IRaw_regD(regD dst, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCTIWZ $dst, $src \t// convD2I, $src != NaN" %}
-  size(4);
-  ins_encode %{
-    __ fctiwz($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
-// Double to Int conversion, NaN is mapped to 0.
-instruct convD2I_reg_mffprd_ExEx(iRegIdst dst, regD src) %{
-  match(Set dst (ConvD2I src));
-  ins_cost(DEFAULT_COST);
-
-  expand %{
-    regD tmpD;
-    flagsReg crx;
-    cmpDUnordered_reg_reg(crx, src, src);               // Check whether src is NaN.
-    convD2IRaw_regD(tmpD, src);                         // Convert float to int (speculated).
-    cmovI_bso_reg_con0(dst, crx, tmpD);                 // Cmove based on NaN check.
-  %}
-%}
-
-instruct convF2IRaw_regF(regF dst, regF src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCTIWZ $dst, $src \t// convF2I, $src != NaN" %}
-  size(4);
-  ins_encode %{
-    __ fctiwz($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
-
 // Float to Int conversion, NaN is mapped to 0.
-instruct convF2I_regF_mffprd_ExEx(iRegIdst dst, regF src) %{
+instruct convF2I_regF_mffprd(iRegIdst dst, regF src, regF tmp, flagsReg crx) %{
   match(Set dst (ConvF2I src));
-  ins_cost(DEFAULT_COST);
+  effect(TEMP tmp, TEMP crx);
+  ins_cost(DEFAULT_COST * 5);
 
-  expand %{
-    regF tmpF;
-    flagsReg crx;
-    cmpFUnordered_reg_reg(crx, src, src);               // Check whether src is NaN.
-    convF2IRaw_regF(tmpF, src);                         // Convert float to int (speculated).
-    cmovI_bso_reg_con0(dst, crx, tmpF);                 // Cmove based on NaN check.
+  format %{ "FCMPU   $crx, $src, $src\n\t"
+            "FCTIWZ  $tmp, $src\n\t"
+            "LI      $dst, 0\n\t"
+            "BSO     $crx, done\n\t"
+            "MFFPRD  $dst, $tmp\n"
+            "done:\t// convF2I, NaN is mapped to 0" %}
+  size(20);
+  ins_encode %{
+    Label done;
+    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
+    __ fctiwz($tmp$$FloatRegister, $src$$FloatRegister);
+    __ li($dst$$Register, 0);
+    __ bso($crx$$CondRegister, done);
+    __ mffprd($dst$$Register, $tmp$$FloatRegister);
+    __ bind(done);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 // Convert to Long
@@ -9277,92 +9255,57 @@ instruct zeroExtendL_regL(iRegLdst dst, iRegLsrc src, immL_32bits mask) %{
   ins_pipe(pipe_class_default);
 %}
 
-instruct cmovL_bso_reg_con0(iRegLdst dst, flagsRegSrc crx, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE crx, USE src);
-  predicate(false);
+// Float to Long conversion, NaN is mapped to 0.
+instruct convF2L_reg_mffprd(iRegLdst dst, regF src, regF tmp, flagsReg crx) %{
+  match(Set dst (ConvF2L src));
+  effect(TEMP tmp, TEMP crx);
+  ins_cost(DEFAULT_COST * 5);
 
-  format %{ "CMOVL   $dst, $crx, $src, 0 \t// set to 0 if unordered" %}
-  size(12);
+  format %{ "FCMPU   $crx, $src, $src\n\t"
+            "FCTIDZ  $tmp, $src\n\t"
+            "LI      $dst, 0\n\t"
+            "BSO     $crx, done\n\t"
+            "MFFPRD  $dst, $tmp\n"
+            "done:\t// convF2L, NaN is mapped to 0" %}
+  size(20);
   ins_encode %{
     Label done;
+    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
+    __ fctidz($tmp$$FloatRegister, $src$$FloatRegister);
     __ li($dst$$Register, 0);
     __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $src$$FloatRegister);
+    __ mffprd($dst$$Register, $tmp$$FloatRegister);
     __ bind(done);
   %}
   ins_pipe(pipe_class_default);
 %}
 
-instruct convF2LRaw_regF(regF dst, regF src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCTIDZ $dst, $src \t// convF2L, $src != NaN" %}
-  size(4);
-  ins_encode %{
-    __ fctidz($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
-// Float to Long conversion, NaN is mapped to 0.
-instruct convF2L_reg_mffprd_ExEx(iRegLdst dst, regF src) %{
-  match(Set dst (ConvF2L src));
-  ins_cost(DEFAULT_COST);
-
-  expand %{
-    regF tmpF;
-    flagsReg crx;
-    cmpFUnordered_reg_reg(crx, src, src);               // Check whether src is NaN.
-    convF2LRaw_regF(tmpF, src);                         // Convert float to long (speculated).
-    cmovL_bso_reg_con0(dst, crx, tmpF);                 // Cmove based on NaN check.
-  %}
-%}
-
-instruct convD2LRaw_regD(regD dst, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCTIDZ $dst, $src \t// convD2L $src != NaN" %}
-  size(4);
-  ins_encode %{
-    __ fctidz($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
 // Double to Long conversion, NaN is mapped to 0.
-instruct convD2L_reg_mffprd_ExEx(iRegLdst dst, regD src) %{
+instruct convD2L_reg_mffprd(iRegLdst dst, regD src, regD tmp, flagsReg crx) %{
   match(Set dst (ConvD2L src));
-  ins_cost(DEFAULT_COST);
+  effect(TEMP tmp, TEMP crx);
+  ins_cost(DEFAULT_COST * 5);
 
-  expand %{
-    regD tmpD;
-    flagsReg crx;
-    cmpDUnordered_reg_reg(crx, src, src);               // Check whether src is NaN.
-    convD2LRaw_regD(tmpD, src);                         // Convert float to long (speculated).
-    cmovL_bso_reg_con0(dst, crx, tmpD);                 // Cmove based on NaN check.
+  format %{ "FCMPU   $crx, $src, $src\n\t"
+            "FCTIDZ  $tmp, $src\n\t"
+            "LI      $dst, 0\n\t"
+            "BSO     $crx, done\n\t"
+            "MFFPRD  $dst, $tmp\n"
+            "done:\t// convD2L, NaN is mapped to 0" %}
+  size(20);
+  ins_encode %{
+    Label done;
+    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
+    __ fctidz($tmp$$FloatRegister, $src$$FloatRegister);
+    __ li($dst$$Register, 0);
+    __ bso($crx$$CondRegister, done);
+    __ mffprd($dst$$Register, $tmp$$FloatRegister);
+    __ bind(done);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 // Convert to Float
-
-// Placed here as needed in expand.
-instruct convL2DRaw_regD(regD dst, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCFID $dst, $src \t// convL2D" %}
-  size(4);
-  ins_encode %{
-    __ fcfid($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
 
 // Placed here as needed in expand.
 instruct convD2F_reg(regF dst, regD src) %{
@@ -9374,20 +9317,6 @@ instruct convD2F_reg(regF dst, regD src) %{
   %}
   ins_pipe(pipe_class_default);
 %}
-
-instruct convL2FRaw_regF(regF dst, regD src) %{
-  // no match-rule, false predicate
-  effect(DEF dst, USE src);
-  predicate(false);
-
-  format %{ "FCFIDS $dst, $src \t// convL2F" %}
-  size(4);
-  ins_encode %{
-    __ fcfids($dst$$FloatRegister, $src$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
 
 // Integer to Float conversion.
 instruct convI2F_ireg_mtfprd(regF dst, iRegIorL2I src) %{
@@ -9406,15 +9335,18 @@ instruct convI2F_ireg_mtfprd(regF dst, iRegIorL2I src) %{
 
 
 // L2F to avoid runtime call.
-instruct convL2F_ireg_mtfprd_Ex(regF dst, iRegLsrc src) %{
+instruct convL2F_ireg_mtfprd(regF dst, iRegLsrc src) %{
   match(Set dst (ConvL2F src));
-  ins_cost(DEFAULT_COST);
+  ins_cost(DEFAULT_COST * 2);
 
-  expand %{
-    regD tmpD;
-    moveL2D_reg_reg(tmpD, src);
-    convL2FRaw_regF(dst, tmpD);          // Convert to float.
+  format %{ "MTFPRD  $dst, $src\n\t"
+            "FCFIDS  $dst, $dst \t// convL2F" %}
+  size(8);
+  ins_encode %{
+    __ mtfprd($dst$$FloatRegister, $src$$Register);
+    __ fcfids($dst$$FloatRegister, $dst$$FloatRegister);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 // Moved up as used in expand.
@@ -9440,15 +9372,18 @@ instruct convI2D_reg_mtfprd(regD dst, iRegIorL2I src) %{
 
 
 // Long to Double conversion.
-instruct convL2D_reg_mtfprd_Ex(regD dst, iRegLsrc src) %{
+instruct convL2D_reg_mtfprd(regD dst, iRegLsrc src) %{
   match(Set dst (ConvL2D src));
-  ins_cost(DEFAULT_COST);
+  ins_cost(DEFAULT_COST * 2);
 
-  expand %{
-    regD tmpD;
-    moveL2D_reg_reg(tmpD, src);
-    convL2DRaw_regD(dst, tmpD);          // Convert to double.
+  format %{ "MTFPRD  $dst, $src\n\t"
+            "FCFID   $dst, $dst \t// convL2D" %}
+  size(8);
+  ins_encode %{
+    __ mtfprd($dst$$FloatRegister, $src$$Register);
+    __ fcfid($dst$$FloatRegister, $dst$$FloatRegister);
   %}
+  ins_pipe(pipe_class_default);
 %}
 
 instruct convF2D_reg(regD dst, regF src) %{
@@ -9842,20 +9777,6 @@ instruct cmpP_reg_null(flagsReg crx, iRegP_N2P src1, immP_0or1 src2) %{
 
 //----------Float Compares----------------------------------------------------
 
-instruct cmpFUnordered_reg_reg(flagsReg crx, regF src1, regF src2) %{
-  // Needs matchrule, see cmpDUnordered.
-  match(Set crx (CmpF src1 src2));
-  // no match-rule, false predicate
-  predicate(false);
-
-  format %{ "cmpFUrd $crx, $src1, $src2" %}
-  size(4);
-  ins_encode %{
-    __ fcmpu($crx$$CondRegister, $src1$$FloatRegister, $src2$$FloatRegister);
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
 // Compare floating, generate condition code.
 instruct cmpF_reg_reg(flagsReg crx, regF src1, regF src2) %{
   match(Set crx (CmpF src1 src2));
@@ -9886,25 +9807,6 @@ instruct cmpF3_reg_reg(iRegIdst dst, regF src1, regF src2, flagsRegCR0 cr0) %{
   ins_encode %{
     __ fcmpu(CR0, $src1$$FloatRegister, $src2$$FloatRegister);
     __ set_cmpu3($dst$$Register, true); // C2 requires unordered to get treated like less
-  %}
-  ins_pipe(pipe_class_default);
-%}
-
-instruct cmpDUnordered_reg_reg(flagsReg crx, regD src1, regD src2) %{
-  // Needs matchrule so that ideal opcode is Cmp. This causes that gcm places the
-  // node right before the conditional move using it.
-  // In jck test api/java_awt/geom/QuadCurve2DFloat/index.html#SetCurveTesttestCase7,
-  // compilation of java.awt.geom.RectangularShape::getBounds()Ljava/awt/Rectangle
-  // crashed in register allocation where the flags Reg between cmpDUnoredered and a
-  // conditional move was supposed to be spilled.
-  match(Set crx (CmpD src1 src2));
-  // False predicate, shall not be matched.
-  predicate(false);
-
-  format %{ "cmpFUrd $crx, $src1, $src2" %}
-  size(4);
-  ins_encode %{
-    __ fcmpu($crx$$CondRegister, $src1$$FloatRegister, $src2$$FloatRegister);
   %}
   ins_pipe(pipe_class_default);
 %}
