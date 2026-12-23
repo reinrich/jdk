@@ -4981,3 +4981,22 @@ int MacroAssembler::scalarized_entry(const CompiledEntrySignature* ces, int fram
                                      bool for_native_wrapper) {
   Unimplemented();
 }
+
+// Kills src if used as tmp.
+void MacroAssembler::convert_fp_to_int(Register dst, FloatRegister src, FloatRegister tmp,
+                                       ConditionRegister crx, Bytecodes::Code bc) {
+  assert(tmp != fnoreg, "tmp can be src (USE_KILL)");
+  Label L;
+  // Result must be 0 if value is NaN; test by comparing value to itself.
+  fcmpu(CR0, src, src);
+  if (bc == Bytecodes::_f2i || bc == Bytecodes::_d2i) {
+    fctiwz(tmp, src);
+  } else {
+    precond(bc == Bytecodes::_f2l || bc == Bytecodes::_d2l);
+    fctidz(tmp, src);
+  }
+  li(dst, 0);
+  bun(CR0, L); // branch if unordered/NaN; likely not taken (good for hw prediction)
+  mffprd(dst, tmp);
+  bind(L);
+}

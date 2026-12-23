@@ -1598,20 +1598,9 @@ void TemplateTable::convert() {
 
     case Bytecodes::_d2i:
     case Bytecodes::_f2i:
-      __ fcmpu(CR0, F15_ftos, F15_ftos);
-      __ li(R17_tos, 0); // 0 in case of NAN
-      __ bso(CR0, done);
-      __ fctiwz(F15_ftos, F15_ftos);
-      __ mffprd(R17_tos, F15_ftos);
-      break;
-
     case Bytecodes::_d2l:
     case Bytecodes::_f2l:
-      __ fcmpu(CR0, F15_ftos, F15_ftos);
-      __ li(R17_tos, 0); // 0 in case of NAN
-      __ bso(CR0, done);
-      __ fctidz(F15_ftos, F15_ftos);
-      __ mffprd(R17_tos, F15_ftos);
+      __ convert_fp_to_int(R17_tos, F15_ftos, F0_SCRATCH /* tmp */, CR0, bytecode());
       break;
 
     default: ShouldNotReachHere();

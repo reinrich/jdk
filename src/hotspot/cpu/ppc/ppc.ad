@@ -9181,13 +9181,8 @@ instruct convD2I_reg_mffprd(iRegIdst dst, regD src, regD tmp, flagsReg crx) %{
             "done:\t// convD2I, NaN is mapped to 0" %}
   size(20);
   ins_encode %{
-    Label done;
-    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
-    __ fctiwz($tmp$$FloatRegister, $src$$FloatRegister);
-    __ li($dst$$Register, 0);
-    __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $tmp$$FloatRegister);
-    __ bind(done);
+    __ convert_fp_to_int($dst$$Register, $src$$FloatRegister, $tmp$$FloatRegister,
+                         $crx$$CondRegister, Bytecodes::_d2i); // kills: src, CR0
   %}
   ins_pipe(pipe_class_default);
 %}
@@ -9206,13 +9201,8 @@ instruct convF2I_regF_mffprd(iRegIdst dst, regF src, regF tmp, flagsReg crx) %{
             "done:\t// convF2I, NaN is mapped to 0" %}
   size(20);
   ins_encode %{
-    Label done;
-    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
-    __ fctiwz($tmp$$FloatRegister, $src$$FloatRegister);
-    __ li($dst$$Register, 0);
-    __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $tmp$$FloatRegister);
-    __ bind(done);
+    __ convert_fp_to_int($dst$$Register, $src$$FloatRegister, $tmp$$FloatRegister,
+                         $crx$$CondRegister, Bytecodes::_f2i); // kills: src, CR0
   %}
   ins_pipe(pipe_class_default);
 %}
@@ -9270,12 +9260,8 @@ instruct convF2L_reg_mffprd(iRegLdst dst, regF src, regF tmp, flagsReg crx) %{
   size(20);
   ins_encode %{
     Label done;
-    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
-    __ fctidz($tmp$$FloatRegister, $src$$FloatRegister);
-    __ li($dst$$Register, 0);
-    __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $tmp$$FloatRegister);
-    __ bind(done);
+    __ convert_fp_to_int($dst$$Register, $src$$FloatRegister, $tmp$$FloatRegister,
+                         $crx$$CondRegister, Bytecodes::_f2l); // kills: src, CR0
   %}
   ins_pipe(pipe_class_default);
 %}
@@ -9294,13 +9280,8 @@ instruct convD2L_reg_mffprd(iRegLdst dst, regD src, regD tmp, flagsReg crx) %{
             "done:\t// convD2L, NaN is mapped to 0" %}
   size(20);
   ins_encode %{
-    Label done;
-    __ fcmpu($crx$$CondRegister, $src$$FloatRegister, $src$$FloatRegister);
-    __ fctidz($tmp$$FloatRegister, $src$$FloatRegister);
-    __ li($dst$$Register, 0);
-    __ bso($crx$$CondRegister, done);
-    __ mffprd($dst$$Register, $tmp$$FloatRegister);
-    __ bind(done);
+    __ convert_fp_to_int($dst$$Register, $src$$FloatRegister, $tmp$$FloatRegister,
+                         $crx$$CondRegister, Bytecodes::_d2l); // kills: src, CR0
   %}
   ins_pipe(pipe_class_default);
 %}

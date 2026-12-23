@@ -1011,6 +1011,7 @@ class Assembler : public AbstractAssembler {
     zero             = 2,
     equal            = 2,
     summary_overflow = 3,
+    unordered        = 3,
   };
 
  public:
@@ -1884,10 +1885,12 @@ class Assembler : public AbstractAssembler {
   inline void bgt(ConditionRegister crx, Label& L);
   inline void beq(ConditionRegister crx, Label& L);
   inline void bso(ConditionRegister crx, Label& L);
+  inline void bun(ConditionRegister crx, Label& L);
   inline void bge(ConditionRegister crx, Label& L);
   inline void ble(ConditionRegister crx, Label& L);
   inline void bne(ConditionRegister crx, Label& L);
   inline void bns(ConditionRegister crx, Label& L);
+  inline void bnu(ConditionRegister crx, Label& L);
 
   // Branch instructions with static prediction hints.
   inline void blt_predict_taken(    ConditionRegister crx, Label& L);

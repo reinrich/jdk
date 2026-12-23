@@ -575,29 +575,12 @@ void LIR_Assembler::emit_opConvert(LIR_OpConvert* op) {
       break;
     }
     case Bytecodes::_d2i:
-    case Bytecodes::_f2i: {
-      FloatRegister rsrc = (code == Bytecodes::_d2i) ? src->as_double_reg() : src->as_float_reg();
-      Label L;
-      // Result must be 0 if value is NaN; test by comparing value to itself.
-      __ fcmpu(CR0, rsrc, rsrc);
-      __ li(dst->as_register(), 0);
-      __ bso(CR0, L);
-      __ fctiwz(rsrc, rsrc); // USE_KILL
-      __ mffprd(dst->as_register(), rsrc);
-      __ bind(L);
-      break;
-    }
+    case Bytecodes::_f2i:
     case Bytecodes::_d2l:
     case Bytecodes::_f2l: {
-      FloatRegister rsrc = (code == Bytecodes::_d2l) ? src->as_double_reg() : src->as_float_reg();
-      Label L;
-      // Result must be 0 if value is NaN; test by comparing value to itself.
-      __ fcmpu(CR0, rsrc, rsrc);
-      __ li(dst->as_register_lo(), 0);
-      __ bso(CR0, L);
-      __ fctidz(rsrc, rsrc); // USE_KILL
-      __ mffprd(dst->as_register_lo(), rsrc);
-      __ bind(L);
+      FloatRegister rsrc = (code == Bytecodes::_d2i || code == Bytecodes::_d2l) ? src->as_double_reg() : src->as_float_reg();
+      Register      rdst = (code == Bytecodes::_d2l || code == Bytecodes::_f2l) ? dst->as_register_lo() : dst->as_register();
+      __ convert_fp_to_int(rdst, rsrc, rsrc /* tmp */ , CR0, code); // USE_KILL rsrc
       break;
     }
 

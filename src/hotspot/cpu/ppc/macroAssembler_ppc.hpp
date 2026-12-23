@@ -192,6 +192,12 @@ class MacroAssembler: public Assembler {
   void inline intBitsToFloat(FloatRegister dst, Register src);
   void inline floatToIntBits(Register dst, FloatRegister src, FloatRegister tmp);
 
+  // Convert a java float or double value to a java int or long value as specified by
+  // f2i, d2i, f2l, and d2l bytecodes.
+  // Kills src if used as tmp.
+  void convert_fp_to_int(Register dst, FloatRegister src, FloatRegister tmp,
+                         ConditionRegister crx, Bytecodes::Code bc);
+
   inline void pd_patch_instruction(address branch, address target, const char* file, int line);
   NOT_PRODUCT(static void pd_print_patched_instruction(address branch);)
 
